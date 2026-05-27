@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jacob Pang — Accountant</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+
+  :root {
+    --bg: #080b14;
+    --bg-card: #111622;
+    --bg-card-hover: #171d2e;
+    --text: #e2e4ec;
+    --text-muted: #8b90a5;
+    --accent: #c4a35a;
+    --accent-light: #dfc07a;
+    --accent-soft: #d4b86a;
+    --accent-dim: rgba(196, 163, 90, 0.12);
+    --border: rgba(255,255,255,0.06);
+    --border-active: rgba(196, 163, 90, 0.35);
+    --radius: 12px;
+    --nav-width: 60px;
+    --gradient-gold: linear-gradient(135deg, #c4a35a 0%, #dfc07a 40%, #e8d49c 70%, #c4a35a 100%);
+    --gradient-subtle: linear-gradient(135deg, rgba(196,163,90,0.08) 0%, rgba(200,170,100,0.04) 50%, rgba(180,150,80,0.08) 100%);
+    --gradient-card-border: linear-gradient(135deg, rgba(196,163,90,0.15), rgba(255,255,255,0.04), rgba(196,163,90,0.08));
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html { scroll-behavior:smooth; scrollbar-width:thin; scrollbar-color:#1e2333 var(--bg); }
+
+  body {
+    font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+
+  /* ── Navigation Dots ── */
+  .nav-dots {
+    position:fixed; right:28px; top:50%; transform:translateY(-50%);
+    z-index:100; display:flex; flex-direction:column; gap:16px;
+  }
+  .nav-dots a {
+    width:10px; height:10px; border-radius:50%;
+    background:rgba(255,255,255,0.18);
+    transition:all 0.35s ease; display:block; position:relative;
+  }
+  .nav-dots a::after {
+    content:attr(data-label);
+    position:absolute; right:18px; top:50%; transform:translateY(-50%);
+    white-space:nowrap; font-size:11px; letter-spacing:0.04em;
+    color:var(--text-muted); opacity:0; transition:opacity 0.3s;
+    pointer-events:none; text-transform:uppercase;
+  }
+  .nav-dots a:hover, .nav-dots a.active {
+    background:var(--accent-light); box-shadow:0 0 18px rgba(196,163,90,0.5);
+  }
+  .nav-dots a.active::before {
+    content:''; position:absolute; inset:-5px; border-radius:50%;
+    border:1px solid rgba(196,163,90,0.35);
+    animation:dotPulse 2s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%,100% { transform:scale(1); opacity:0.5; }
+    50% { transform:scale(1.8); opacity:0; }
+  }
+  .nav-dots a:hover::after { opacity:1; }
+
+  /* ── Section Base ── */
+  section {
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:100px 40px; position:relative;
+    background:
+      radial-gradient(ellipse at 80% 20%, rgba(196,163,90,0.03) 0%, transparent 50%),
+      radial-gradient(ellipse at 20% 80%, rgba(140,160,200,0.02) 0%, transparent 50%),
+      var(--bg);
+  }
+  section:nth-child(even) {
+    background:
+      radial-gradient(ellipse at 20% 20%, rgba(196,163,90,0.03) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(140,160,200,0.02) 0%, transparent 50%),
+      var(--bg);
+  }
+  section.map-section { min-height:auto; }
+  .container { max-width:860px; width:100%; }
+
+  /* ── Hero ── */
+  .hero {
+    background:radial-gradient(ellipse at 30% 20%, rgba(196,163,90,0.06) 0%, transparent 60%),
+               radial-gradient(ellipse at 70% 70%, rgba(100,140,200,0.04) 0%, transparent 60%),
+               var(--bg);
+    text-align:center;
+  }
+  .hero .badge {
+    display:inline-block; padding:6px 18px; border-radius:99px;
+    border:1px solid transparent;
+    font-size:12px; letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--accent); margin-bottom:32px;
+    background:linear-gradient(var(--bg-card), var(--bg-card)) padding-box,
+               linear-gradient(135deg, rgba(196,163,90,0.5), rgba(223,192,122,0.25), rgba(196,163,90,0.15)) border-box;
+    backdrop-filter:blur(10px);
+  }
+  .hero h1 {
+    font-family:'Playfair Display', serif;
+    font-size:clamp(2.8rem, 6vw, 4.6rem); font-weight:700;
+    letter-spacing:-0.02em; line-height:1.15; color:#fff; margin-bottom:12px;
+  }
+  .hero h1 span {
+    background:linear-gradient(135deg, #c4a35a 0%, #dfc07a 25%, #e8d49c 50%, #dfc07a 75%, #c4a35a 100%);
+    background-size:200% auto;
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    animation:shimmer 4s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    0%,100% { background-position:0% 50%; }
+    50% { background-position:100% 50%; }
+  }
+  .hero .subtitle {
+    font-size:1.1rem; color:var(--text-muted); font-weight:300;
+    margin-bottom:36px; letter-spacing:0.02em;
+  }
+  .hero .contact-row {
+    display:flex; gap:28px; justify-content:center; flex-wrap:wrap;
+    font-size:0.9rem; color:var(--text-muted);
+  }
+  .hero .contact-row a {
+    color:var(--text); text-decoration:none; border-bottom:1px solid transparent;
+    transition:all 0.3s;
+  }
+  .hero .contact-row a:hover { color:var(--accent); border-bottom-color:var(--accent); }
+  .scroll-hint {
+    position:absolute; bottom:40px; left:50%; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    opacity:0.5; animation:float 2s ease-in-out infinite;
+  }
+  .scroll-hint span { font-size:10px; letter-spacing:0.12em; text-transform:uppercase; }
+  .scroll-hint .line {
+    width:1px; height:32px;
+    background:linear-gradient(to bottom, var(--accent), transparent);
+  }
+  @keyframes float {
+    0%,100% { transform:translateX(-50%) translateY(0); }
+    50% { transform:translateX(-50%) translateY(8px); }
+  }
+
+  /* ── Section Headings ── */
+  .section-label {
+    font-size:11px; letter-spacing:0.16em; text-transform:uppercase;
+    background:var(--gradient-gold);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    margin-bottom:16px; font-weight:500; display:inline-block;
+  }
+  .section-title {
+    font-family:'Playfair Display', serif;
+    font-size:clamp(1.8rem, 3.5vw, 2.6rem); font-weight:600;
+    color:#fff; margin-bottom:40px; letter-spacing:-0.01em;
+    position:relative; padding-bottom:20px;
+  }
+  .section-title::after {
+    content:''; position:absolute; bottom:0; left:0;
+    width:60px; height:2px; border-radius:2px;
+    background:linear-gradient(90deg, var(--accent), var(--accent-light), transparent);
+  }
+
+  /* ── Cards ── */
+  .card {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:var(--radius); padding:36px 40px; margin-bottom:20px;
+    transition:all 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+    position:relative; overflow:hidden;
+  }
+  .card::before {
+    content:''; position:absolute; inset:0; border-radius:var(--radius);
+    opacity:0; transition:opacity 0.4s;
+    background:linear-gradient(135deg, rgba(196,163,90,0.06) 0%, transparent 50%, rgba(196,163,90,0.04) 100%);
+    pointer-events:none;
+  }
+  .card:hover::before { opacity:1; }
+  .card:hover {
+    border-color:rgba(196,163,90,0.2); box-shadow:0 4px 30px rgba(0,0,0,0.3), inset 0 1px 0 rgba(196,163,90,0.06);
+  }
+
+  /* ── Summary ── */
+  .summary p { font-size:1.05rem; color:var(--text-muted); line-height:1.9; }
+  .summary p strong {
+    background:linear-gradient(135deg, var(--accent-light), var(--accent-soft));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    font-weight:600;
+  }
+
+  /* ── Competencies Grid ── */
+  .comp-grid {
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
+    gap:14px;
+  }
+  .comp-item {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:var(--radius); padding:20px 24px;
+    display:flex; align-items:center; gap:14px; transition:all 0.3s;
+  }
+  .comp-item:hover { border-color:var(--border-active); background:var(--bg-card-hover); }
+  .comp-item:hover .dot {
+    box-shadow:0 0 14px rgba(196,163,90,0.6), 0 0 28px rgba(196,163,90,0.25);
+  }
+  .comp-item .dot {
+    width:8px; height:8px; border-radius:50%;
+    background:linear-gradient(135deg, var(--accent), var(--accent-light));
+    flex-shrink:0; transition:box-shadow 0.3s;
+  }
+  .comp-item span { font-size:0.95rem; font-weight:400; }
+
+  /* ── Experience ── */
+  .exp-card .meta {
+    display:flex; justify-content:space-between; align-items:baseline;
+    flex-wrap:wrap; margin-bottom:18px; gap:8px;
+  }
+  .exp-card .role { font-size:1.15rem; font-weight:600; color:#fff; transition:all 0.3s; }
+  .card:hover .role {
+    background:linear-gradient(135deg, #fff, var(--accent-light));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
+  .exp-card .company {
+    background:linear-gradient(135deg, var(--accent-light), var(--accent-soft), var(--accent-light));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    font-weight:500;
+  }
+  .exp-card .date { font-size:0.85rem; color:var(--text-muted); letter-spacing:0.03em; }
+  .exp-card .location { font-size:0.85rem; color:var(--text-muted); margin-bottom:16px; }
+  .exp-card .subhead {
+    font-size:0.8rem; letter-spacing:0.1em; text-transform:uppercase;
+    background:linear-gradient(135deg, var(--accent), var(--accent-light));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    margin:18px 0 10px; font-weight:600; display:inline-block;
+  }
+  .exp-card ul { list-style:none; }
+  .exp-card ul li {
+    position:relative; padding-left:20px; margin-bottom:10px;
+    font-size:0.95rem; color:var(--text-muted); line-height:1.7;
+  }
+  .exp-card ul li::before {
+    content:''; position:absolute; left:0; top:10px;
+    width:6px; height:6px; border-radius:50%; background:var(--accent); opacity:0.5;
+  }
+
+  /* ── Education ── */
+  .edu-grid {
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;
+  }
+  .edu-card { padding:28px 32px; }
+  .edu-card .school { font-size:1.05rem; font-weight:600; color:#fff; }
+  .edu-card:hover .school {
+    background:linear-gradient(135deg, #fff, var(--accent-light));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
+  .edu-card .degree { color:var(--accent); font-size:0.9rem; margin:4px 0; }
+  .edu-card .year { font-size:0.85rem; color:var(--text-muted); }
+
+  /* ── Additional ── */
+  .extra-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .extra-card { padding:24px 28px; }
+  .extra-card h4 { font-size:0.85rem; text-transform:uppercase; letter-spacing:0.1em; background:linear-gradient(135deg, var(--accent-light), var(--accent-soft)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; margin-bottom:12px; display:inline-block; }
+  .extra-card p, .extra-card li { font-size:0.92rem; color:var(--text-muted); }
+  .extra-card ul { list-style:none; }
+  .extra-card ul li { margin-bottom:6px; }
+
+  /* ── Map ── */
+  .map-container {
+    width:100%; height:420px; border-radius:var(--radius);
+    border:1px solid transparent; overflow:hidden;
+    background:linear-gradient(var(--bg-card), var(--bg-card)) padding-box,
+               linear-gradient(135deg, rgba(196,163,90,0.3), rgba(255,255,255,0.06), rgba(196,163,90,0.15)) border-box;
+    box-shadow:0 0 40px rgba(196,163,90,0.05), 0 0 80px rgba(196,163,90,0.02);
+  }
+  .map-container .leaflet-tile-pane { filter:grayscale(1) brightness(0.25) invert(0); }
+  .map-container .leaflet-control-zoom a {
+    background:var(--bg-card); color:var(--text); border-color:var(--border);
+  }
+  .map-container .leaflet-control-attribution { display:none; }
+  .map-legend {
+    display:flex; gap:24px; flex-wrap:wrap; margin-top:16px; justify-content:center;
+  }
+  .map-legend span {
+    font-size:0.82rem; color:var(--text-muted); display:flex; align-items:center; gap:8px;
+  }
+  .map-legend .dot {
+    width:10px; height:10px; border-radius:50%;
+    background:linear-gradient(135deg, var(--accent), var(--accent-light));
+    flex-shrink:0; box-shadow:0 0 8px rgba(196,163,90,0.4);
+  }
+
+  /* ── Footer ── */
+  .footer {
+    text-align:center; padding:60px 40px;
+    border-top:1px solid;
+    border-image:linear-gradient(to right, transparent, rgba(196,163,90,0.2), transparent) 1;
+    background:linear-gradient(to bottom, rgba(196,163,90,0.02) 0%, transparent 40%);
+    color:var(--text-muted); font-size:0.85rem;
+  }
+  .footer a { color:var(--accent); text-decoration:none; }
+
+  /* ── Decorative background blurs ── */
+  .bg-blur {
+    position:absolute; width:500px; height:500px; border-radius:50%;
+    filter:blur(180px); opacity:0.04; pointer-events:none;
+  }
+  .bg-blur-animated {
+    position:absolute; width:600px; height:600px; border-radius:50%;
+    filter:blur(200px); opacity:0.05; pointer-events:none;
+    background:linear-gradient(135deg, var(--accent), #8ba0c8, var(--accent));
+    background-size:200% 200%;
+    animation:blurShift 8s ease-in-out infinite;
+  }
+  @keyframes blurShift {
+    0%,100% { background-position:0% 50%; }
+    50% { background-position:100% 50%; }
+  }
+
+  @media (max-width:768px) {
+    section { padding:72px 20px; }
+    .card { padding:24px 20px; }
+    .extra-grid { grid-template-columns:1fr; }
+    .nav-dots { display:none; }
+    .hero .contact-row { gap:16px; font-size:0.8rem; }
+    .map-container { height:300px; }
+    .map-legend { gap:14px; font-size:0.75rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Navigation Dots -->
+<nav class="nav-dots">
+  <a href="#hero" data-label="Home" class="active"></a>
+  <a href="#summary" data-label="About"></a>
+  <a href="#competencies" data-label="Skills"></a>
+  <a href="#experience" data-label="Experience"></a>
+  <a href="#education" data-label="Education"></a>
+  <a href="#additional" data-label="More"></a>
+  <a href="#map" data-label="Map"></a>
+</nav>
+
+<!-- ── Hero ── -->
+<section id="hero" class="hero">
+  <div class="container">
+    <div class="badge">Accountant</div>
+    <h1>Jacob <span>Pang</span></h1>
+    <p class="subtitle">Accounting Professional &bull; CPA Candidate &bull; SAP Specialist</p>
+    <div class="contact-row">
+      <span>London, Canada</span>
+      <a href="tel:+12269988607">(226) 998-8607</a>
+      <a href="mailto:leventepang@gmail.com">leventepang@gmail.com</a>
+      <a href="https://linkedin.com/in/jjpwannajob" target="_blank">LinkedIn</a>
+    </div>
+  </div>
+  <div class="scroll-hint">
+    <span>Scroll</span>
+    <div class="line"></div>
+  </div>
+  <div class="bg-blur" style="top:-120px;left:10%;background:var(--accent);"></div>
+  <div class="bg-blur-animated" style="top:20%;right:-10%;"></div>
+</section>
+
+<!-- ── Summary ── -->
+<section id="summary">
+  <div class="container">
+    <div class="section-label">About</div>
+    <h2 class="section-title">Professional Summary</h2>
+    <div class="card summary">
+      <p>Detail-oriented accounting professional with hands-on experience at <strong>BMW Group Financial Services Canada</strong> and a CPA firm. Proven expertise in full-cycle accounts payable, month-end close, balance sheet reconciliations, and journal entry preparation — processing high volumes of invoices through <strong>SAP XFlow</strong> with 100% accuracy. Skilled in managing AP inbox workflows, reconciling investment portfolios and bond accounts, and preparing insurance-related journal entries. Proficient in <strong>SAP</strong>, <strong>Microsoft Office 365</strong>, <strong>Power BI</strong>, and <strong>SQL</strong>. Western University Accounting & Finance graduate and <strong>CPA Ontario candidate</strong>, eager to bring operational precision and a collaborative mindset to the Accountant role at LBMX.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── Core Competencies ── -->
+<section id="competencies">
+  <div class="container">
+    <div class="section-label">Expertise</div>
+    <h2 class="section-title">Core Competencies</h2>
+    <div class="comp-grid">
+      <div class="comp-item"><div class="dot"></div><span>Accounts Payable (Full Cycle)</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Accounts Receivable</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Month / Quarter / Year-End Close</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Balance Sheet Reconciliations</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Journal Entries & Working Papers</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Bank & Credit Card Reconciliation</span></div>
+      <div class="comp-item"><div class="dot"></div><span>SAP (XFlow, AM Express)</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Microsoft Office 365 Suites</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Power BI & SQL</span></div>
+      <div class="comp-item"><div class="dot"></div><span>GAAP Compliance</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Internal Controls</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Audit Support</span></div>
+      <div class="comp-item"><div class="dot"></div><span>Cash & Treasury Management</span></div>
+      <div class="comp-item"><div class="dot"></div><span>ERP Systems (SAP, QuickBooks)</span></div>
+      <div class="comp-item"><div class="dot"></div><span>AI Tools (Claude Code, Codex)</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Experience ── -->
+<section id="experience">
+  <div class="container">
+    <div class="section-label">Career</div>
+    <h2 class="section-title">Professional Experience</h2>
+
+    <div class="card exp-card">
+      <div class="meta">
+        <div>
+          <div class="role">Accounting Intern</div>
+          <div class="company">BMW Group Canada — Financial Services</div>
+        </div>
+        <div class="date">July 2025 – Present</div>
+      </div>
+      <div class="location">Richmond Hill, ON</div>
+
+      <div class="subhead">Accounts Payable & Invoice Processing</div>
+      <ul>
+        <li>Process vendor invoices end-to-end via SAP XFlow, ensuring accurate GL coding and compliance with internal controls</li>
+        <li>Manage the AP inbox — triaging, prioritizing, and resolving vendor inquiries and discrepancies in a high-volume environment</li>
+        <li>Execute professional payment runs in coordination with Cash and Treasury teams, maintaining timely and accurate disbursements</li>
+      </ul>
+
+      <div class="subhead">Month-End Close & Reconciliations</div>
+      <ul>
+        <li>Prepare month-end, quarter-end, and year-end closing procedures, including working papers and journal entries</li>
+        <li>Reconcile balance sheet accounts including bonds portfolio and company investment holdings, investigating and resolving variances</li>
+        <li>Prepare and post monthly journal entries for insurance revenue and insurance benefit accruals, ensuring accurate revenue recognition</li>
+        <li>Perform monthly insurance benefit reconciliations, identifying and resolving coverage discrepancies across thousands of lease contracts</li>
+      </ul>
+
+      <div class="subhead">Financial Controls & Cross-Functional Collaboration</div>
+      <ul>
+        <li>Audit and reconcile thousands of lease-end contracts monthly to ensure data integrity within SAP and AM Express</li>
+        <li>Collaborate cross-functionally with Cash, Insurance, and Accounts Payable teams to resolve complex contract and payment matters</li>
+        <li>Maintain strict attention to detail and accuracy across all reconciliations, supporting a clean audit trail</li>
+      </ul>
+    </div>
+
+    <div class="card exp-card">
+      <div class="meta">
+        <div>
+          <div class="role">Accounting Co-op</div>
+          <div class="company">Lynn Liu CPA Professional Corporation</div>
+        </div>
+        <div class="date">June – Sep 2024</div>
+      </div>
+      <div class="location">Toronto, ON</div>
+      <ul>
+        <li>Managed full-cycle bookkeeping for 10+ clients, including AP/AR, bank reconciliations, and financial statement preparation</li>
+        <li>Prepared accurate balance sheets and income statements with zero errors, applying IFRS and ASPE standards</li>
+        <li>Served as a responsive point of contact for client inquiries, scheduling meetings and addressing day-to-day accounting questions</li>
+      </ul>
+    </div>
+
+    <div class="card exp-card">
+      <div class="meta">
+        <div>
+          <div class="role">Financial & Data Analyst</div>
+          <div class="company">LuZhou Bank Co., Ltd.</div>
+        </div>
+        <div class="date">May – Sep 2023</div>
+      </div>
+      <div class="location">Sichuan, China</div>
+      <ul>
+        <li>Developed financial models to forecast earnings and assess risk across 5 business units, strengthening analytical capabilities</li>
+        <li>Utilized CRM systems and financial reporting tools to streamline data processing, reducing report turnaround time by 20%</li>
+        <li>Managed large datasets and created executive reports, building the data analysis skills that underpin accurate financial reporting</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ── Education ── -->
+<section id="education">
+  <div class="container">
+    <div class="section-label">Education</div>
+    <h2 class="section-title">Education & Certifications</h2>
+    <div class="edu-grid">
+      <div class="card edu-card">
+        <div class="school">Western University</div>
+        <div class="degree">Bachelor of Management & Organizational Studies</div>
+        <div class="degree" style="color:var(--text-muted);">Majors: Accounting & Finance</div>
+        <div class="year">2021 – 2025 &bull; London, ON</div>
+      </div>
+      <div class="card edu-card">
+        <div class="school">CPA Ontario</div>
+        <div class="degree">CPA Candidate</div>
+        <div class="year">Since 2024</div>
+      </div>
+      <div class="card edu-card">
+        <div class="school">SAP (AM Express & XFlow)</div>
+        <div class="degree">Hands-on Proficiency</div>
+        <div class="year">BMW Group Canada &bull; 2025</div>
+      </div>
+      <div class="card edu-card">
+        <div class="school">IFRS & ASPE Standards</div>
+        <div class="degree">Practical Application</div>
+        <div class="year">Lynn Liu CPA &bull; 2024</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Additional ── -->
+<section id="additional">
+  <div class="container">
+    <div class="section-label">More</div>
+    <h2 class="section-title">Additional Information</h2>
+    <div class="extra-grid">
+      <div class="card extra-card">
+        <h4>Languages</h4>
+        <p>English (Fluent) &bull; Mandarin (Native)</p>
+      </div>
+      <div class="card extra-card">
+        <h4>Technical Skills</h4>
+        <p>Advanced Excel (pivot tables, VLOOKUP, data modeling) &bull; Power BI & SQL &bull; AI & Automation (Claude Code, Codex)</p>
+      </div>
+      <div class="card extra-card">
+        <h4>AI & Automation</h4>
+        <p>Proficient in Claude Code and Codex — leveraging AI for workflow automation, data processing, and report generation. Excited to bring this mindset to a tech-forward team like LBMX, subject to company policy.</p>
+      </div>
+      <div class="card extra-card">
+        <h4>Availability & Location</h4>
+        <p>Two weeks' notice from current BMW contract &bull; Eligible to work in Canada &bull; Already based in London, ON — available immediately for on-site work at LBMX headquarters</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Map ── -->
+<section id="map" class="map-section">
+  <div class="container">
+    <div class="section-label">Where I've Worked</div>
+    <h2 class="section-title">Past Locations</h2>
+    <div class="map-container" id="mapContainer"></div>
+    <div class="map-legend">
+      <span><div class="dot"></div> BMW Group Canada — Richmond Hill, ON</span>
+      <span><div class="dot"></div> Lynn Liu CPA — Toronto, ON</span>
+      <span><div class="dot"></div> LuZhou Bank — Sichuan, China</span>
+      <span><div class="dot"></div> Western University — London, ON</span>
+    </div>
+  </div>
+</section>
+
+<!-- ── Footer ── -->
+<footer class="footer">
+  <p>Jacob Pang &bull; <a href="mailto:leventepang@gmail.com">leventepang@gmail.com</a> &bull; <a href="https://linkedin.com/in/jjpwannajob">LinkedIn</a></p>
+  <p style="margin-top:8px;">References available upon request.</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Active nav dot on scroll
+const sections = document.querySelectorAll('section[id]');
+const dots = document.querySelectorAll('.nav-dots a');
+
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      dots.forEach(d => d.classList.remove('active'));
+      const active = document.querySelector(`.nav-dots a[href="#${entry.target.id}"]`);
+      if (active) active.classList.add('active');
+    }
+  });
+}, { threshold: 0.5 });
+
+sections.forEach(s => observer.observe(s));
+
+// Card reveal on scroll
+const cards = document.querySelectorAll('.card, .comp-item');
+const revealObserver = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.style.opacity = '1';
+      entry.target.style.transform = 'translateY(0)';
+    }
+  });
+}, { threshold: 0.15 });
+
+cards.forEach((el, i) => {
+  el.style.opacity = '0';
+  el.style.transform = 'translateY(24px)';
+  el.style.transition = `all 0.55s cubic-bezier(0.22, 0.61, 0.36, 1) ${i * 0.04}s`;
+  revealObserver.observe(el);
+});
+
+// ── Leaflet Map ──
+const locations = [
+  { name:'BMW Group Canada', lat:43.8828, lng:-79.4403, city:'Richmond Hill, ON' },
+  { name:'Lynn Liu CPA', lat:43.6532, lng:-79.3832, city:'Toronto, ON' },
+  { name:'LuZhou Bank', lat:28.8717, lng:105.4423, city:'Sichuan, China' },
+  { name:'Western University', lat:42.9849, lng:-81.2453, city:'London, ON' }
+];
+
+const map = L.map('mapContainer', {
+  scrollWheelZoom:false,
+  dragging:true,
+  zoomControl:true
+}).setView([43.7, -83.0], 5);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  maxZoom:18
+}).addTo(map);
+
+const goldIcon = L.divIcon({
+  className:'custom-marker',
+  html:'<div style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#c4a35a,#dfc07a);box-shadow:0 0 12px rgba(196,163,90,0.6);border:2px solid rgba(196,163,90,0.4);"></div>',
+  iconSize:[14,14],
+  iconAnchor:[7,7]
+});
+
+locations.forEach(loc => {
+  L.marker([loc.lat, loc.lng], { icon:goldIcon })
+    .bindPopup(`<strong style="color:#c4a35a;">${loc.name}</strong><br><span style="color:#8b90a5;">${loc.city}</span>`)
+    .addTo(map);
+});
+
+// Re-trigger card reveals for map section
+setTimeout(() => {
+  const mapCards = document.querySelectorAll('#map .card, #map .comp-item');
+  mapCards.forEach(el => revealObserver.observe(el));
+}, 200);
+</script>
+
+</body>
+</html>
